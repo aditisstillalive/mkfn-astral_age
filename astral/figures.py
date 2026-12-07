@@ -1,9 +1,9 @@
 """Figures: the cast and set pieces of ASTRAL AGE, all drawn from vector geometry.
 
-  Oriel the Wayfarer  - hooded traveller: tall leaning hood, chrome crescent collar, star-chart
-                        cloak with gold trim, brow-star, prism staff.
+  (Oriel the Wayfarer lives in wayfarer.py.)
   The Glass Oracle    - a floating faceted chrome mask with cyan eye-slits and a third-eye sigil.
   The Star Serpent    - a coiling serpent of crystal scales with horned head.
+  The Crystal King    - a colossal crowned silhouette with crystal spires, pauldrons and burning eyes.
   Crystals, chrome pyramid - set dressing.
 """
 from __future__ import annotations
@@ -242,10 +242,68 @@ def pyramid(img, apex, base_l, base_r, base_c, light_side=-1):
             c = chrome_env(0.95 - 1.35 * v)
         else:
             c = chrome_env(0.55 - 1.1 * v) * 0.6 + col((0.12, 0.02, 0.2)) * 0.4
-        stripes = (np.sin((yy - apex[1]) * 0.12 + xx * 0.01) > 0.93).astype(np.float32) * 0.0
+        # subtle horizontal chrome bands: soft, low-gain highlights so they shimmer without striping
+        band = np.sin((yy - apex[1]) * 0.12 + xx * 0.01)
+        stripes = np.clip((band - 0.82) / 0.18, 0.0, 1.0).astype(np.float32) * 0.12 * (1.0 if side == light_side else 0.5)
         over(img, c + stripes[..., None], m)
     edge = Pen()
     edge.line([base_l, apex, base_r], 2.0)
     edge.line([apex, base_c], 2.6)
     em = edge.mask()
     add(img, (1.0, 0.85, 1.0), em * 1.2 + blur(em, 5) * 1.0)
+
+
+# ---------------------------------------------------------------- the Crystal King (next-episode villain)
+def crystal_king(img, cx, cy, s, t, rim=(1.0, 0.72, 0.35), eyes=(1.0, 0.35, 0.85)):
+    """A colossal crowned silhouette rising behind the horizon: dark mass, dawn rim light,
+    a seven-spire crystal crown, crystal pauldrons, a heart crystal and burning eye slits.
+    (cx, cy) is the centre of the helm; s is the helm's half-width."""
+    def P(u, v):
+        return (cx + u * s, cy + v * s)
+
+    body = Pen()
+    body.poly([P(u, v) for u, v in ((-3.2, 4.5), (-2.7, 1.9), (-1.6, 1.05), (-0.5, 0.78), (0.5, 0.78),
+                                    (1.6, 1.05), (2.7, 1.9), (3.2, 4.5))])
+    body.poly([P(u, v) for u, v in ((-0.5, -0.55), (0.0, -0.8), (0.5, -0.55), (0.58, 0.18), (0.32, 0.62),
+                                    (0.0, 0.76), (-0.32, 0.62), (-0.58, 0.18))])
+    m = body.mask()
+    over(img, (0.035, 0.0, 0.07), m)
+    # dawn rim: the inner edge of the silhouette catches the light behind it
+    edge = np.clip(m - blur(m, max(2.0, s * 0.05)), 0, 1) * 2.2
+    add(img, rim, edge + blur(edge, 6) * 0.6)
+    # faint faceting on the chest so the mass reads as crystal armour, not a hole
+    chest = Facets()
+    for k, (u0, u1, v0, v1) in enumerate(((-2.0, -0.5, 1.25, 2.9), (0.5, 2.0, 1.25, 2.9), (-0.9, -0.1, 0.95, 1.7),
+                                          (0.1, 0.9, 0.95, 1.7))):
+        chest.poly([P(u0, v0), P(u1, v0 + 0.2), P((u0 + u1) / 2, v1)], (0.09, 0.03, 0.15), 0.6,
+                   outline=(0.32, 0.16, 0.42), ow=0.7)
+    chest.composite(img)
+    # crown: seven spires fanning from the brow, the tallest in the middle
+    f = Facets()
+    hues = [(0.4, 0.95, 1.0), (0.85, 0.5, 1.0), (1.0, 0.5, 0.8)]
+    for k in range(7):
+        q = (k - 3) / 3
+        L = s * (2.2 - 1.2 * abs(q)) * (1.0 + 0.03 * math.sin(t * 2 + k))
+        bx, by = P(q * 0.45, -0.55 - 0.12 * (1 - abs(q)))
+        crystal(f, bx, by, q * 0.55, L, s * 0.26, hues[k % 3], alpha=0.95)
+    # pauldrons: crystal clusters bursting from the shoulders
+    for side in (-1, 1):
+        for j, (du, dv, a, L) in enumerate(((1.55, 1.15, 1.0, 1.5), (1.15, 0.95, 0.6, 1.0), (2.1, 1.45, 1.25, 1.1))):
+            bx, by = P(side * du, dv)
+            crystal(f, bx, by, side * a, s * L, s * 0.28, hues[(j + (side > 0)) % 3], alpha=0.92)
+    # heart crystal
+    hx, hy = P(0.0, 2.15)
+    crystal(f, hx, hy + s * 0.45, 0.0, s * 0.9, s * 0.42, (1.0, 0.4, 0.8), alpha=0.95)
+    a = f.composite(img, gain=1.15)
+    add(img, (0.7, 0.55, 1.0), blur(a, s * 0.12) * 0.7)
+    # eye slits, angled down toward the centre, with a slow burning flicker
+    eye = Pen()
+    for side in (-1, 1):
+        ex = side * 0.26
+        eye.poly([P(ex - 0.17 * side, -0.02), P(ex + 0.17 * side, 0.08), P(ex + 0.15 * side, 0.15),
+                  P(ex - 0.15 * side, 0.07)])
+    em = eye.mask()
+    burn = 1.0 + 0.25 * math.sin(t * 5.0) * math.sin(t * 1.7)
+    add(img, (1.2, 1.1, 1.2), em * 1.4 * burn)
+    add(img, eyes, (blur(em, 4) * 1.6 + blur(em, 18) * 1.0) * burn)
+    return img

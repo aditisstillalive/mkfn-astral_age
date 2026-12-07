@@ -61,7 +61,8 @@ def main() -> int:
     except (OSError, ValueError, struct.error) as e:
         print(f"keyframes.jpg failed the gate check: {e}", file=sys.stderr)
         return 1
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
+    # MAKEFUN_OUTPUT_DIR if the harness sets it (and it is non-empty), otherwise /output
+    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
     os.makedirs(out_dir, exist_ok=True)
     out = os.path.join(out_dir, "entry.png")
     shutil.copyfile(SHEET, out)

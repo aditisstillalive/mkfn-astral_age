@@ -19,9 +19,9 @@ Oriel the Wayfarer is a hooded traveller in a chrome visor-mask who carries a pr
 | 3 | The Glass Oracle | A faceted chrome mask in a teal nebula, ringed by orbiting crystal shards |
 | 4 | The First Light | Oriel raises the staff; a double mandala builds itself |
 | 5 | The Star Serpent | A crystal-scaled serpent coils around the moon above an aurora sea; Oriel watches from a rock |
-| 6 | The Crystal Vale | Eight sigils burn, the ninth is dark; prism beams, giant crystals |
+| 6 | The Crystal Vale | Over Oriel's shoulder: eight sigils burn, the ninth is dark; prism beams, giant crystals |
 | 7 | The Ninth Gate | Chrome rings rush through a hyperspace tunnel; Oriel walks in |
-| 8 | Next Episode | Callback to shot 1 at dawn: all nine sigils lit, the Oracle watching |
+| 8 | Next: The Crystal King | Past the gate, at dawn, a colossal Crystal King rises, crowned by the nine sigils; Oriel faces him |
 
 Each shot runs 6 s, so the sheet's samples at (i + 0.5)·D/8 each land mid-shot, inside moving footage. Short cross-dissolves join the shots.
 
@@ -33,7 +33,7 @@ Each shot runs 6 s, so the sheet's samples at (i + 0.5)·D/8 each land mid-shot,
 | `astral/cosmos.py` | domain-warped fBm nebulae, twinkling starfields, 80s chrome environment ramp, ringed planets |
 | `astral/sigils.py` | seeded magic-circle generator: rings, star polygons, original rune bands, perspective squash |
 | `astral/wayfarer.py` | Oriel the Wayfarer, layered vector character (hood, visor-mask, mantle, star-chart cloak, staff) |
-| `astral/figures.py` | Glass Oracle (flat-shaded chrome facets), Star Serpent, crystals, chrome pyramid |
+| `astral/figures.py` | Glass Oracle (flat-shaded chrome facets), Star Serpent, Crystal King, crystals, chrome pyramid |
 | `astral/lettering.py` | original italic stroke alphabet, chrome title type, neon typewriter captions |
 | `astral/shots.py` | the eight shots and the timeline |
 | `astral/score.py` | synthesized score: detuned saw pads, FM glass bells, sub bass, cut whooshes, FFT reverb |

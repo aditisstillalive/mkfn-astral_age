@@ -12,7 +12,7 @@ import numpy as np
 from . import core
 from .core import H, W, Pen, add, blank, blur, camera, col, coords, ease, neon, over, smoothstep, vgradient
 from .cosmos import fbm, nebula, planet, stars
-from .figures import Facets, crystal, oracle, pyramid, serpent
+from .figures import Facets, crystal, crystal_king, oracle, pyramid, serpent
 from .wayfarer import Oriel
 from .lettering import caption, chrome_title
 from .sigils import NINE, Sigil
@@ -110,8 +110,13 @@ def god_rays(img, cx, cy, t, color, seed=3, gain=0.6, n=48, reach=900.0):
 
 
 def captions(img, lines, t, start=0.35, y0=1150, size=38, gap=12, color=(1.0, 0.88, 0.6), glow=(1.0, 0.3, 0.75)):
-    """Two-line caption block, typed in line by line."""
+    """Two-line caption block, typed in line by line, on a soft dark plate so it never fights the floor art."""
     tt = t - start
+    _, y = coords()
+    top = y0 - 16                                  # y0 is the cap top of the first line
+    bottom = y0 + len(lines) * (size + gap) + 6
+    plate = smoothstep(top - 50, top, y) * (1 - smoothstep(bottom, bottom + 60, y))
+    img *= (1 - 0.62 * plate)[..., None]
     for i, text in enumerate(lines):
         caption(img, text, y0 + i * (size + gap), tt - i * 0.55, size=size, color=color, glow=glow)
     return img
@@ -142,61 +147,44 @@ def sigil_chain(img, cx, cy, rad, t, lit, squash=1.0, R=26, phase=0.0, dim_idx=N
 
 
 # ---------------------------------------------------------------- 1. THE WAYFARER (title)
-def shot_wayfarer(t, finale=False):
-    pal = PAL_DAWN if finale else PAL_ORCHID
-    img = nebula(41 if not finale else 47, pal, t, pan=(4.0, -10.0), zoom0=1.05, gain=0.95 if finale else 0.78)
+def shot_wayfarer(t):
+    img = nebula(41, PAL_ORCHID, t, pan=(4.0, -10.0), zoom0=1.05, gain=0.78)
     stars(img, 11, t, density=0.9)
-    planet(img, 590, 520 if not finale else 470, 92, base=(0.35, 0.25, 0.65) if not finale else (0.9, 0.5, 0.35),
-           band=(1.0, 0.5, 0.85) if not finale else (1.0, 0.85, 0.5), t=t, seed=7)
-    if finale:
-        # the Oracle watches from the sky, a ghost in the dawn
-        ghost = blank()
-        oracle(ghost, 150, 520, 150, t, yaw=0.15)
-        img += ghost * 0.45
-    horizon = 985
-    ridge(img, horizon, 21, 150, (0.06, 0.01, 0.12), (1.0, 0.35, 0.8) if not finale else (1.0, 0.7, 0.4), x_shift=0)
+    planet(img, 590, 500, 92, base=(0.35, 0.25, 0.65), band=(1.0, 0.5, 0.85), t=t, seed=7)
+    horizon = 960
+    ridge(img, horizon, 21, 150, (0.06, 0.01, 0.12), (1.0, 0.35, 0.8), x_shift=0)
     floor(img, horizon)
-    neon_grid(img, horizon, (1.0, 0.2, 0.75) if not finale else (1.0, 0.55, 0.3), t, speed=0.5)
-    hx, hy = 350, 655
-    halo = NINE[8 if finale else 4]
+    neon_grid(img, horizon, (1.0, 0.2, 0.75), t, speed=0.5)
+    # the whole tableau sits 80 px higher than pass 2 so the floor sigil clears the caption plate
+    hx, hy = 350, 575
     p = Pen()
-    halo.draw(p, hx, hy, 250, rot=t * 0.22, width=2.6, progress=min(1.0, 0.55 + t * 0.25) if not finale else 1.0)
-    neon(img, p.mask(), (0.35, 0.9, 1.0) if not finale else (1.0, 0.75, 0.35), widths=(3, 10, 30), gains=(0.65, 0.45, 0.28))
-    if finale:
-        sigil_chain(img, hx, hy, 320, t, lit=9, R=24, phase=t * 0.1,
-                    colors=[(1.0, 0.75, 0.35), (0.4, 0.95, 1.0), (1.0, 0.45, 0.9)])
-    floor_sigil(img, NINE[0], 360, 1155, 190, t, (1.0, 0.4, 0.9) if not finale else (1.0, 0.7, 0.35))
-    god_rays(img, hx, hy, t, (0.8, 0.4, 1.0) if not finale else (1.0, 0.7, 0.45), gain=0.35)
-    if not finale:
-        # the Star Serpent circles the Wayfarer's halo: the threat is promised in the first frame
-        path = []
-        for i in range(60):
-            s = i / 59
-            a = math.radians(150) + s * math.radians(225) + 0.12 * math.sin(t * 0.5)
-            r = 300 + 18 * math.sin(s * 9 + t * 1.5)
-            path.append((hx + r * math.cos(a), hy + r * 0.82 * math.sin(a)))
-        serpent(img, path, t, width=34, head_scale=0.95,
-                colors=((1.0, 0.4, 0.75), (1.0, 0.72, 0.3), (0.75, 0.35, 1.0)))
-        shards = Facets()
-        for i, (sx, sy, ang, L) in enumerate(((70, 560, -0.5, 70), (650, 760, 0.4, 84), (95, 880, 0.3, 54),
-                                              (630, 420, -0.3, 46), (40, 720, 0.6, 40))):
-            bob = 10 * math.sin(t * 1.2 + i)
-            crystal(shards, sx, sy + bob, ang + 0.1 * math.sin(t + i), L, L * 0.34,
-                    [(0.4, 0.95, 1.0), (0.85, 0.5, 1.0), (1.0, 0.5, 0.8)][i % 3], alpha=0.92)
-        sa = shards.composite(img, gain=1.15)
-        add(img, (0.5, 0.7, 1.0), blur(sa, 6) * 0.6)
-    oriel = Oriel(350, 1150, 580, rim=(1.0, 0.35, 0.85) if not finale else (1.0, 0.7, 0.35))
-    oriel.draw(img, t, staff_ang=0.06 if not finale else -0.12)
-    sparkles(img, 5 if not finale else 9, t, 60, (40, 520, 680, 1180))
-    if not finale:
-        img = camera(img, zoom=1.0 + 0.03 * ease(t / SHOT_LEN), cy=H / 2 + 20)
-        chrome_title(img, [("ASTRAL", 352, 70, 100, 0.15), ("AGE", 352, 196, 100, 0.15)], t)
-        captions(img, ["EPISODE I", "THE NINTH SIGIL"], t, start=0.2, y0=1170, size=34, gap=10)
-    else:
-        img = camera(img, zoom=1.04 - 0.03 * ease(t / SHOT_LEN), cy=H / 2 + 20)
-        chrome_title(img, [("ASTRAL AGE", 352, 80, 76, 0.15)], t, glow=(1.0, 0.55, 0.25))
-        captions(img, ["NEXT: THE", "CRYSTAL KING"], t, start=0.5, y0=1170, size=34, gap=10,
-                 color=(0.7, 0.95, 1.0), glow=(0.2, 0.6, 1.0))
+    NINE[4].draw(p, hx, hy, 250, rot=t * 0.22, width=2.6, progress=min(1.0, 0.55 + t * 0.25))
+    neon(img, p.mask(), (0.35, 0.9, 1.0), widths=(3, 10, 30), gains=(0.65, 0.45, 0.28))
+    floor_sigil(img, NINE[0], 360, 1072, 185, t, (1.0, 0.4, 0.9))
+    god_rays(img, hx, hy, t, (0.8, 0.4, 1.0), gain=0.35)
+    # the Star Serpent circles the Wayfarer's halo: the threat is promised in the first frame
+    path = []
+    for i in range(60):
+        s = i / 59
+        a = math.radians(150) + s * math.radians(225) + 0.12 * math.sin(t * 0.5)
+        r = 300 + 18 * math.sin(s * 9 + t * 1.5)
+        path.append((hx + r * math.cos(a), hy + r * 0.82 * math.sin(a)))
+    serpent(img, path, t, width=34, head_scale=0.95,
+            colors=((1.0, 0.4, 0.75), (1.0, 0.72, 0.3), (0.75, 0.35, 1.0)))
+    shards = Facets()
+    for i, (sx, sy, ang, L) in enumerate(((70, 500, -0.5, 70), (650, 700, 0.4, 84), (95, 820, 0.3, 54),
+                                          (630, 380, -0.3, 46), (40, 660, 0.6, 40))):
+        bob = 10 * math.sin(t * 1.2 + i)
+        crystal(shards, sx, sy + bob, ang + 0.1 * math.sin(t + i), L, L * 0.34,
+                [(0.4, 0.95, 1.0), (0.85, 0.5, 1.0), (1.0, 0.5, 0.8)][i % 3], alpha=0.92)
+    sa = shards.composite(img, gain=1.15)
+    add(img, (0.5, 0.7, 1.0), blur(sa, 6) * 0.6)
+    oriel = Oriel(350, 1070, 580, rim=(1.0, 0.35, 0.85))
+    oriel.draw(img, t, staff_ang=0.06)
+    sparkles(img, 5, t, 60, (40, 440, 680, 1100))
+    img = camera(img, zoom=1.0 + 0.03 * ease(t / SHOT_LEN), cy=H / 2 + 20)
+    chrome_title(img, [("ASTRAL", 352, 70, 100, 0.15), ("AGE", 352, 196, 100, 0.15)], t)
+    captions(img, ["EPISODE I", "THE NINTH SIGIL"], t, start=0.2, y0=1172, size=34, gap=10)
     return img
 
 
@@ -332,24 +320,43 @@ def shot_serpent(t):
         add(img, (0.75, 0.25, 1.0), aur * (1 - green) * 0.6)
     # the serpent: rises from the sea, then coils around the moon, behind and in front
     mx, my, mr = 380, 430, 150
-    path, front = [], []
     n_rise, n_wrap = 34, 96
     sway = 18 * math.sin(t * 0.9)
+    # the coil starts on the near side of the moon (sin(a) < 0.15 is "in front"), so the rise and
+    # the first loop share one depth state and are drawn as one unbroken run
+    a0, sweep = math.pi * 1.02 + 0.05 * math.sin(t * 0.7), math.pi * 1.9
+
+    def coil(s):
+        a = a0 - s * sweep
+        rx, ry = 245 - 50 * s, 85 - 20 * s
+        return (mx + rx * math.cos(a) + sway * s, my + 60 - s * 190 - ry * math.sin(a)), math.sin(a) < 0.15
+
+    wrap = [coil(i / (n_wrap - 1)) for i in range(n_wrap)]
+    # rise: cubic Hermite from the sea to the coil's first point, matching its position and tangent,
+    # plus a sideways undulation whose value and slope both vanish at the join
+    (p1x, p1y), _ = wrap[0]
+    (qx, qy), _ = coil(1e-3)
+    tl = math.hypot(qx - p1x, qy - p1y)
+    p0x, p0y = 150 + 20 * math.sin(t * 0.8), 1010.0
+    span = math.hypot(p1x - p0x, p1y - p0y)
+    m0 = (0.0, -span)
+    m1 = ((qx - p1x) / tl * span, (qy - p1y) / tl * span)
+    path, front = [], []
     for i in range(n_rise):
         s = i / n_rise
-        path.append((150 + 60 * math.sin(s * 3.0 + t * 0.8) + s * (mx - 245 - 150), 1010 - s * (1010 - my - 70)))
-        front.append(True)
-    for i in range(n_wrap):
-        s = i / (n_wrap - 1)
-        a = math.pi * 0.85 - s * math.pi * 1.85 + 0.12 * math.sin(t * 0.7)
-        rx, ry = 245 - 50 * s, 85 - 20 * s
-        path.append((mx + rx * math.cos(a) + sway * s, my + 60 - s * 190 - ry * math.sin(a)))
-        front.append(math.sin(a) < 0.15)
+        h00, h10, h01, h11 = 2 * s**3 - 3 * s**2 + 1, s**3 - 2 * s**2 + s, -2 * s**3 + 3 * s**2, s**3 - s**2
+        wig = 45 * math.sin(math.pi * s) ** 2 * math.sin(s * 5.0 + t * 0.8)
+        path.append((h00 * p0x + h10 * m0[0] + h01 * p1x + h11 * m1[0] + wig,
+                     h00 * p0y + h10 * m0[1] + h01 * p1y + h11 * m1[1]))
+        front.append(wrap[0][1])
+    for p, f in wrap:
+        path.append(p)
+        front.append(f)
     # the neck arches over and the head strikes down toward the Wayfarer
     hx, hy = path[-1]
-    th = -math.pi / 2
+    th = math.atan2(hy - path[-2][1], hx - path[-2][0])   # continue the coil's own heading: no kink
     for j in range(22):
-        th += 0.085 + 0.01 * math.sin(t * 1.3)
+        th += 0.118 + 0.01 * math.sin(t * 1.3)
         hx += 9.0 * math.cos(th)
         hy += 9.0 * math.sin(th)
         path.append((hx, hy))
@@ -383,12 +390,16 @@ def shot_serpent(t):
             draw_run(r, 1.0)
     # sea: mirrored sky with ripples
     sea = y > horizon
-    src_y = np.clip(2 * horizon - y + 6 * np.sin(y * 0.25 + t * 3.0), 0, horizon - 1).astype(int)
+    # ripple amp * freq = 3.5 * 0.2 = 0.7 < 1, so the mirror map stays monotonic (no folded bands)
+    src_y = np.clip(2 * horizon - y + 3.5 * np.sin(y * 0.2 + t * 3.0), 0, horizon - 1).astype(int)
     src_x = np.clip(x + 4 * np.sin(y * 0.11 + t * 2.0), 0, W - 1).astype(int)
     refl = img[src_y, src_x] * 0.45
     img[sea] = img[sea] * 0.2 + refl[sea] * col((0.7, 0.8, 1.0))[0, 0]
-    glitter = np.exp(-((x - mx) / 60) ** 2) * sea * (np.sin(y * 0.9 + t * 5 + np.sin(x * 0.2) * 2) > 0.7)
-    add(img, (0.9, 0.9, 1.0), glitter.astype(np.float32) * 0.8)
+    # moon glitter: short broken dashes (not continuous sine lines), fading away from the horizon
+    rows = np.sin(y * 0.9 + t * 5 + np.sin(x * 0.2) * 2) > 0.8
+    dashes = np.sin(x * 0.13 + y * 3.7 + t * 2.0) > 0.35
+    glitter = np.exp(-((x - mx) / 55) ** 2) * sea * rows * dashes * np.exp(-(y - horizon) / 260.0)
+    add(img, (0.9, 0.9, 1.0), glitter.astype(np.float32) * 0.9)
     add(img, (0.8, 0.5, 1.0), np.exp(-np.abs(y - horizon) / 3.0) * 0.6)
     # Oriel, small on a crystal rock in the sea, watching
     rock = Pen()
@@ -447,11 +458,17 @@ def shot_vale(t):
     crystal(near, 720, 1280, 0.08, 560, 110, hues[0], 0.85)
     a = near.composite(img, gain=1.05)
     add(img, (0.5, 0.7, 1.0), blur(a, 14) * 0.35)
-    floor_sigil(img, NINE[2], 360, 1112, 150, t, (0.4, 0.95, 1.0))
-    oriel = Oriel(360, 1108, 380, rim=(1.0, 0.6, 0.5))
-    oriel.draw(img, t, staff_ang=0.0)
+    # over-the-shoulder framing: Oriel large and off-centre in the foreground, looking up at the
+    # broken ring, the camera tilted (a different angle from the frontal shots 1, 4 and 8)
+    floor_sigil(img, NINE[2], 470, 905, 120, t, (0.4, 0.95, 1.0), squash=0.26, gain=0.8)
+    sh = Pen()
+    sh.ellipse(230, 1262, 230, 40)
+    over(img, (0.0, 0.0, 0.02), blur(sh.mask(), 18) * 0.75)
+    oriel = Oriel(215, 1300, 780, facing="back", rim=(1.0, 0.6, 0.5), rim2=(0.4, 0.9, 1.0))
+    oriel.draw(img, t, staff_ang=0.22, glow=1.15)
     sparkles(img, 31, t, 80, (0, 300, 720, 1200), color=(1.0, 0.85, 1.0))
-    img = camera(img, zoom=1.0 + 0.05 * ease(t / SHOT_LEN), cy=H / 2 + 60)
+    img = camera(img, zoom=1.09 + 0.04 * ease(t / SHOT_LEN), cx=W / 2 - 25, cy=H / 2 + 20,
+                 rot=-0.045 + 0.012 * math.sin(t * 0.4))
     captions(img, ["EIGHT SIGILS BURN", "THE NINTH IS LOST"], t, y0=1150)
     return img
 
@@ -489,16 +506,59 @@ def shot_gate(t):
         from .cosmos import chrome_env
         over(img, chrome_env(v) * (0.6 + 0.4 * ph), m * min(1.0, ph * 3))
         add(img, (1.0, 0.4, 0.9) if k % 2 else (0.3, 0.9, 1.0), blur(m, thick * 0.8) * 1.2 * min(1.0, ph * 3))
-    floor_sigil(img, NINE[8], 360, 1150, 230, t, (0.4, 0.95, 1.0), squash=0.24, prog=min(1.0, 0.3 + t / 3))
-    oriel = Oriel(360, 1148, 440, facing="back", rim=(0.4, 0.9, 1.0), rim2=(1.0, 0.4, 0.9))
+    floor_sigil(img, NINE[8], 360, 1068, 220, t, (0.4, 0.95, 1.0), squash=0.24, prog=min(1.0, 0.3 + t / 3))
+    oriel = Oriel(360, 1066, 440, facing="back", rim=(0.4, 0.9, 1.0), rim2=(1.0, 0.4, 0.9))
     oriel.draw(img, t, staff_ang=-0.08, glow=1.2)
     img = camera(img, zoom=1.0 + 0.08 * ease(t / SHOT_LEN), cy=H / 2 - 30)
     captions(img, ["THE NINTH GATE", "OPENS"], t, y0=1178, size=36, color=(0.8, 1.0, 1.0), glow=(0.3, 0.6, 1.0))
     return img
 
 
+# ---------------------------------------------------------------- 8. NEXT: THE CRYSTAL KING
 def shot_finale(t):
-    return shot_wayfarer(t, finale=True)
+    """Next-episode tease: past the gate, a colossal Crystal King rises at dawn, crowned by the
+    nine stolen sigils; Oriel, small and back-lit, faces him with the prism staff raised."""
+    horizon = 840
+    img = vgradient([(0.0, (0.03, 0.0, 0.1)), (0.3, (0.22, 0.04, 0.32)), (0.5, (0.85, 0.25, 0.45)),
+                     (0.64, (1.25, 0.75, 0.4)), (0.657, (0.1, 0.02, 0.12)), (1.0, (0.02, 0.0, 0.05))])
+    neb = nebula(47, PAL_DAWN, t, pan=(-5.0, 6.0), gain=0.55)
+    _, y = coords()
+    img += neb * np.clip(1 - y / 620, 0, 1)[..., None]
+    stars(img, 17, t, region=np.clip(1 - y / 480, 0, 1))
+    x, _ = coords()
+    # the dawn sun breaks behind the King's shoulders
+    sun = np.exp(-np.hypot(x - 360, y - 640) / 170)
+    add(img, (1.0, 0.7, 0.4), sun * 1.1)
+    kx, ky = 360, 455 + 35 * (1 - ease(t / SHOT_LEN))          # he rises through the shot
+    god_rays(img, kx, ky, t, (1.0, 0.6, 0.4), seed=12, gain=0.55, reach=800)
+    # the nine sigils, lit, now orbit the King's crown
+    sigil_chain(img, kx, ky - 40, 285, t, lit=9, R=30, phase=t * 0.12, squash=0.78,
+                colors=[(1.0, 0.75, 0.35), (1.0, 0.45, 0.9), (0.4, 0.95, 1.0)])
+    crystal_king(img, kx, ky, 112, t)
+    floor(img, horizon, top=(0.14, 0.03, 0.16), bottom=(0.02, 0.0, 0.04))
+    add(img, (1.0, 0.6, 0.4), np.exp(-np.abs(y - horizon) / 4.0) * 0.8)
+    neon_grid(img, horizon, (1.0, 0.55, 0.3), t, speed=0.35, fade=0.7)
+    rng = np.random.default_rng(14)
+    shards = Facets()
+    hues = [(0.4, 0.95, 1.0), (0.85, 0.5, 1.0), (1.0, 0.55, 0.75)]
+    for i in range(14):
+        bx = rng.uniform(0, W)
+        if 250 < bx < 470:
+            continue
+        crystal(shards, bx, horizon + 3, rng.uniform(-0.35, 0.35), rng.uniform(40, 110), rng.uniform(12, 26), hues[i % 3], 0.8)
+    a = shards.composite(img, gain=0.95)
+    add(img, (0.6, 0.6, 1.0), blur(a, 5) * 0.5)
+    # Oriel: back view, foreground left, still unmistakable (hood, cowl rim, prism staff)
+    floor_sigil(img, NINE[8], 245, 1052, 140, t, (0.4, 0.95, 1.0), squash=0.26)
+    sh = Pen()
+    sh.ellipse(245, 1054, 85, 14)
+    over(img, (0.0, 0.0, 0.0), blur(sh.mask(), 6) * 0.6)
+    Oriel(245, 1050, 400, facing="back", rim=(1.0, 0.7, 0.4), rim2=(0.4, 0.9, 1.0)).draw(img, t, staff_ang=0.3, glow=1.3)
+    sparkles(img, 9, t, 70, (0, 200, 720, 1060), color=(1.0, 0.85, 0.6))
+    img = camera(img, zoom=1.0 + 0.06 * ease(t / SHOT_LEN), cy=H / 2 - 10)
+    captions(img, ["NEXT EPISODE:", "THE CRYSTAL KING"], t, start=0.4, y0=1160, size=36, gap=12,
+             color=(0.7, 0.95, 1.0), glow=(0.2, 0.6, 1.0))
+    return img
 
 
 SHOTS = [shot_wayfarer, shot_pyramid, shot_oracle, shot_spell, shot_serpent, shot_vale, shot_gate, shot_finale]
@@ -512,6 +572,6 @@ def frame_at(tg: float) -> np.ndarray:
     img = SHOTS[i](tl)
     if i + 1 < len(SHOTS) and tl > SHOT_LEN - XFADE:
         k = ease((tl - (SHOT_LEN - XFADE)) / XFADE)
-        nxt = SHOTS[i + 1](tl - SHOT_LEN)
+        nxt = SHOTS[i + 1](max(0.0, tl - SHOT_LEN))   # shots are only defined for t >= 0
         img = img * (1 - k) + nxt * k
     return img

@@ -112,6 +112,10 @@ class Sigil:
             stages.append(lambda: pen.line(circle(R * 1.12), w * 0.5))
 
         order = [4, 3, 2, 1, 0] + ([5] if len(stages) > 5 else [])
+        if R < 60:
+            # small sigils: runes and the inner lattice blur into a disc at thumbnail size,
+            # so keep only the bold reading parts (ring, star polygon, heart)
+            order = [4, 2, 0]
         shown = progress * len(order)
         for k, idx in enumerate(order):
             if k < shown:

@@ -14,11 +14,11 @@ Oriel the Wayfarer is a hooded traveller in a chrome visor-mask who carries a pr
 
 | # | Shot | What happens |
 |---|------|--------------|
-| 1 | The Wayfarer | Title. Oriel under a rotating halo-sigil, ringed planet, neon grid |
+| 1 | The Wayfarer | Title. Oriel under a rotating halo-sigil, the Star Serpent circling it, crystal shards, neon grid |
 | 2 | The Nine Sigils Wake | A chrome pyramid fires a beacon; nine sigils light one by one |
 | 3 | The Glass Oracle | A faceted chrome mask in a teal nebula, ringed by orbiting crystal shards |
 | 4 | The First Light | Oriel raises the staff; a double mandala builds itself |
-| 5 | The Star Serpent | A crystal-scaled serpent rises over an aurora sea, across the moon |
+| 5 | The Star Serpent | A crystal-scaled serpent coils around the moon above an aurora sea; Oriel watches from a rock |
 | 6 | The Crystal Vale | Eight sigils burn, the ninth is dark; prism beams, giant crystals |
 | 7 | The Ninth Gate | Chrome rings rush through a hyperspace tunnel; Oriel walks in |
 | 8 | Next Episode | Callback to shot 1 at dawn: all nine sigils lit, the Oracle watching |
@@ -39,11 +39,14 @@ Each shot runs 6 s, so the sheet's samples at (i + 0.5)·D/8 each land mid-shot,
 | `astral/score.py` | synthesized score: detuned saw pads, FM glass bells, sub bass, cut whooshes, FFT reverb |
 | `render_video.py` | renders frames in parallel → ffmpeg (libx264 + AAC) → `video.mp4`, then `make_sheet.sh` |
 | `make_sheet.sh` | cuts `keyframes.jpg` with exactly the bounty's ffmpeg/ffprobe/awk commands |
-| `main.py` | entry program: copies `keyframes.jpg` to `/output/entry.png` and prints the path |
+| `main.py` | entry program: checks the sheet against the gate caps (JPEG/PNG, ≤1 MiB, ≤1024²), copies it to `/output/entry.png`, prints the path |
 
 ```sh
 python3 render_video.py --preview   # 8 sample frames -> build/preview.png
 python3 render_video.py             # full render -> video.mp4 + keyframes.jpg
+# low-memory / resumable: one half-shot per call, then join
+python3 render_video.py --segment K --half H --workers 2   # K = 0..7, H = 0|1
+python3 render_video.py --assemble
 python3 main.py                     # entry: writes /output/entry.png
 ```
 

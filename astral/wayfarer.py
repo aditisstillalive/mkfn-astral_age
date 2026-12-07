@@ -51,8 +51,10 @@ class Oriel:
         self.facing = facing
         self.rim, self.rim2 = rim, rim2
 
+    SLIM = 0.86   # horizontal scale: a tall, narrow silhouette reads as a traveller, not a tent
+
     def P(self, u, v):
-        return (self.x + u * self.s, self.y - v * self.s)
+        return (self.x + u * self.s * self.SLIM, self.y - v * self.s)
 
     def Ps(self, pts):
         return [self.P(u, v) for u, v in pts]
@@ -98,6 +100,8 @@ class Oriel:
         if ny < 0:
             nx, ny = -nx, -ny
         wx, wy = hx - dx * 0.045, hy - dy * 0.045
+        self.cuff_pts = [(wx + nx * 0.065 + dx * 0.01, wy + ny * 0.065 - 0.01),
+                         (wx - nx * 0.08 - dx * 0.01, wy - ny * 0.08 - 0.05)]
         return smooth([(sx + nx * 0.05, sy + ny * 0.05), (wx + nx * 0.03, wy + ny * 0.03),
                        (wx + nx * 0.065 + dx * 0.01, wy + ny * 0.065 - 0.01),
                        (wx - nx * 0.08 - dx * 0.01, wy - ny * 0.08 - 0.05),
@@ -190,6 +194,22 @@ class Oriel:
         add(img, (1.0, 0.45, 0.85), (tm * 1.5 + blur(tm, 4) * 1.2) * glow)
         r3 = np.clip(mm - np.roll(np.roll(mm, -dx, 1), -dy, 0), 0, 1)
         add(img, self.rim, r3 * 0.9 * glow)
+
+        # the hood: its own cowl laid over the mantle, lit a shade warmer, with a crease
+        hp2 = Pen()
+        hood = [(0.12, 1.07), (0.15, 1.0), (0.18, 0.9), (0.17, 0.8), (0.12, 0.745), (0.0, 0.725),
+                (-0.12, 0.745), (-0.17, 0.8), (-0.185, 0.9), (-0.14, 0.99), (-0.04, 1.04)]
+        hp2.poly(self.Ps(smooth(hood, it=2, keep=(0,))))
+        hdm = hp2.mask()
+        over(img, (col(CLOAK) * 0.6 + col(MANTLE) * 0.5) * (0.55 + 0.7 * vfield), hdm)
+        r4 = np.clip(hdm - np.roll(np.roll(hdm, -dx, 1), -dy, 0), 0, 1)
+        add(img, self.rim, r4 * 1.3 * glow)
+        cp = Pen()
+        cp.line(self.Ps([(0.115, 1.05), (0.13, 0.98), (0.11, 0.92)]), lw(0.004))
+        cp.line(self.Ps([(-0.13, 0.76), (0.0, 0.745), (0.13, 0.76)]), lw(0.005))
+        cpm = cp.mask()
+        add(img, self.rim, cpm * 0.6 * glow)
+        add(img, GOLD, cpm * hdm * 0.4 * glow)
 
         if front:
             self._face(img, t, glow)
@@ -287,7 +307,9 @@ class Oriel:
         am = arm.mask()
         over(img, col(CLOAK) * (0.6 + 0.9 * vfield), am)
         cuff = Pen()
-        cuff.line(self.Ps([(hx + 0.04, hy + 0.02), (hx - 0.02, hy - 0.04)]), max(1.0, s * 0.008))
+        c0, c1 = self.cuff_pts
+        mid = ((c0[0] + c1[0]) / 2 - 0.012, (c0[1] + c1[1]) / 2 - 0.01)
+        cuff.line(self.Ps([c0, mid, c1]), max(1.0, s * 0.008))
         cfm = cuff.mask()
         add(img, GOLD, cfm * 1.1 * glow)
         ra = np.clip(am - np.roll(am, -max(1, int(s * 0.01)), 1), 0, 1)

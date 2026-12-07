@@ -126,39 +126,45 @@ def oracle(img, cx, cy, w, t, yaw=0.0, eye=(0.3, 1.0, 1.0), lights=((1.0, 0.3, 0
 
 
 # ---------------------------------------------------------------- the Star Serpent
-def serpent(img, path, t, width=34.0, head_scale=1.0, colors=((0.3, 0.95, 1.0), (0.7, 0.4, 1.0), (1.0, 0.4, 0.8))):
-    """path: list of (x, y) from tail to head. Crystal scales + glowing spine."""
+def serpent(img, path, t, width=34.0, head_scale=1.0, colors=((0.3, 0.95, 1.0), (0.7, 0.4, 1.0), (1.0, 0.4, 0.8)),
+            head=True, span=(0.0, 1.0), dim=1.0):
+    """path: list of (x, y) from tail to head. Crystal scales + glowing spine.
+    A long body can be drawn as several depth-sorted runs: span = this run's place along the whole
+    body (for the taper), head = whether this run ends in the head, dim = shade for runs behind."""
     pts = np.asarray(path, np.float32)
     n = len(pts)
+    if n < 3:
+        return None
+
+    def taper(i):
+        k = span[0] + (span[1] - span[0]) * (i + 1) / n
+        return width * (0.15 + 0.85 * math.sin(min(1.0, k * 1.15) * math.pi / 2))
     f = Facets()
     spine = Pen()
     # dark body underlay so the plates read as one creature
     body = Pen()
     for i in range(0, n - 1, 2):
-        k = (i + 1) / n
-        wdt = width * (0.15 + 0.85 * math.sin(min(1.0, k * 1.15) * math.pi / 2))
+        wdt = taper(i)
         body.line([tuple(pts[i]), tuple(pts[min(i + 2, n - 1)])], wdt * 1.5)
-    over(img, (0.04, 0.03, 0.14), body.mask() * 0.9)
+    over(img, (0.04, 0.03, 0.14), np.clip(body.mask() * 1.2, 0, 1))
     # dorsal crest: crystal fins along the back
     crest = Facets()
     for i in range(4, n - 4, 4):
         d = pts[i + 1] - pts[i - 1]
         L = float(np.hypot(*d)) + 1e-6
         nx, ny = -d[1] / L, d[0] / L
-        k = (i + 1) / n
-        wdt = width * (0.15 + 0.85 * math.sin(min(1.0, k * 1.15) * math.pi / 2))
+        wdt = taper(i)
         ang = math.atan2(ny, nx) + math.pi / 2
         crystal(crest, pts[i][0] + nx * wdt * 0.5, pts[i][1] + ny * wdt * 0.5, ang + 0.5,
                 wdt * 1.3, wdt * 0.38, colors[(i // 4) % len(colors)], alpha=0.9)
-    cm = crest.composite(img, gain=1.15)
+    cm = crest.composite(img, gain=1.15 * dim)
     add(img, (0.5, 0.7, 1.0), blur(cm, 5) * 0.5)
     for i in range(n - 1):
         p0, p1 = pts[i], pts[i + 1]
         d = p1 - p0
         L = float(np.hypot(*d)) + 1e-6
         nx, ny = -d[1] / L, d[0] / L
-        k = (i + 1) / n
-        wdt = width * (0.15 + 0.85 * math.sin(min(1.0, k * 1.15) * math.pi / 2)) * 0.8
+        wdt = taper(i) * 0.8
         mid = (p0 + p1) / 2
         p0 = p0 - d * 0.6
         p1 = p1 + d * 0.6
@@ -166,9 +172,16 @@ def serpent(img, path, t, width=34.0, head_scale=1.0, colors=((0.3, 0.95, 1.0), 
         shade = 0.55 + 0.45 * math.sin(i * 0.9 + t * 4.0)
         a = (p0[0], p0[1]); b = (mid[0] + nx * wdt, mid[1] + ny * wdt)
         c = (p1[0], p1[1]); e = (mid[0] - nx * wdt, mid[1] - ny * wdt)
-        f.poly([a, b, c, (mid[0], mid[1])], cl * shade, 0.92, outline=(0.9, 1.0, 1.0), ow=0.7)
-        f.poly([a, (mid[0], mid[1]), c, e], cl * shade * 0.55, 0.92, outline=(0.6, 0.8, 1.0), ow=0.6)
+        edge = np.minimum(cl * 1.35 + 0.15, 1.0)
+        f.poly([a, b, c, (mid[0], mid[1])], cl * shade, 0.95, outline=edge, ow=0.7)
+        f.poly([a, (mid[0], mid[1]), c, e], cl * shade * 0.5, 0.95, outline=edge * 0.7, ow=0.6)
     spine.line([tuple(p) for p in pts], max(1.0, width * 0.08))
+    if not head:
+        a = f.composite(img, gain=1.25 * dim)
+        add(img, colors[0], (blur(a, width * 0.35) * 0.5 + blur(a, width * 1.2) * 0.3) * dim)
+        sm = spine.mask()
+        add(img, (0.9, 1.0, 1.0), (sm * 1.2 + blur(sm, 4) * 1.5) * dim)
+        return a
     # head: horned crystal
     hx, hy = pts[-1]
     d = pts[-1] - pts[-3]
@@ -185,7 +198,7 @@ def serpent(img, path, t, width=34.0, head_scale=1.0, colors=((0.3, 0.95, 1.0), 
     f.poly([head[0], head[1], (hx, hy)], (0.8, 1.0, 1.0), 0.97)
     f.poly([head[0], head[4], (hx, hy)], (0.25, 0.5, 0.95), 0.97)
     a = f.composite(img, gain=1.25)
-    add(img, (0.35, 0.7, 1.0), blur(a, width * 0.35) * 0.6 + blur(a, width * 1.2) * 0.35)
+    add(img, colors[0], blur(a, width * 0.35) * 0.5 + blur(a, width * 1.2) * 0.3)
     sm = spine.mask()
     add(img, (0.9, 1.0, 1.0), sm * 1.2 + blur(sm, 4) * 1.5)
     # eye

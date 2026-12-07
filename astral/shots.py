@@ -126,11 +126,16 @@ def sigil_chain(img, cx, cy, rad, t, lit, squash=1.0, R=26, phase=0.0, dim_idx=N
         level = float(np.clip(lit - i, 0, 1))
         if dim_idx is not None and i == dim_idx:
             level = 0.18 + 0.12 * math.sin(t * 9)
-        sg.draw(p, sx, sy, R, rot=t * (0.6 if i % 2 else -0.6), width=1.6)
+        sg.draw(p, sx, sy, R, rot=t * (0.6 if i % 2 else -0.6), width=max(2.0, R * 0.07))
         m = p.mask()
         c = (colors[i % len(colors)] if colors else ((0.4, 0.95, 1.0) if i % 2 else (1.0, 0.45, 0.9)))
+        # dark medallion backing keeps the glyph crisp against bright skies
+        disc = Pen(1)
+        disc.ellipse(sx, sy, R * 1.08, R * 1.08)
+        over(img, (0.02, 0.0, 0.06), blur(disc.mask(), 2) * 0.55)
         if level > 0.02:
-            neon(img, m * level, c, widths=(2.0, 7.0, 18.0), gains=(0.65, 0.45, 0.25))
+            neon(img, m * level, c, widths=(1.5, 5.0), gains=(0.55, 0.3))
+            add(img, c, blur(m, R * 0.6) * 0.25 * level)
         else:
             add(img, (0.3, 0.3, 0.5), m * 0.25)
     return img
@@ -139,7 +144,7 @@ def sigil_chain(img, cx, cy, rad, t, lit, squash=1.0, R=26, phase=0.0, dim_idx=N
 # ---------------------------------------------------------------- 1. THE WAYFARER (title)
 def shot_wayfarer(t, finale=False):
     pal = PAL_DAWN if finale else PAL_ORCHID
-    img = nebula(41 if not finale else 47, pal, t, pan=(4.0, -10.0), zoom0=1.05, gain=0.95)
+    img = nebula(41 if not finale else 47, pal, t, pan=(4.0, -10.0), zoom0=1.05, gain=0.95 if finale else 0.78)
     stars(img, 11, t, density=0.9)
     planet(img, 590, 520 if not finale else 470, 92, base=(0.35, 0.25, 0.65) if not finale else (0.9, 0.5, 0.35),
            band=(1.0, 0.5, 0.85) if not finale else (1.0, 0.85, 0.5), t=t, seed=7)
@@ -162,6 +167,24 @@ def shot_wayfarer(t, finale=False):
                     colors=[(1.0, 0.75, 0.35), (0.4, 0.95, 1.0), (1.0, 0.45, 0.9)])
     floor_sigil(img, NINE[0], 360, 1155, 190, t, (1.0, 0.4, 0.9) if not finale else (1.0, 0.7, 0.35))
     god_rays(img, hx, hy, t, (0.8, 0.4, 1.0) if not finale else (1.0, 0.7, 0.45), gain=0.35)
+    if not finale:
+        # the Star Serpent circles the Wayfarer's halo: the threat is promised in the first frame
+        path = []
+        for i in range(60):
+            s = i / 59
+            a = math.radians(150) + s * math.radians(225) + 0.12 * math.sin(t * 0.5)
+            r = 300 + 18 * math.sin(s * 9 + t * 1.5)
+            path.append((hx + r * math.cos(a), hy + r * 0.82 * math.sin(a)))
+        serpent(img, path, t, width=34, head_scale=0.95,
+                colors=((1.0, 0.4, 0.75), (1.0, 0.72, 0.3), (0.75, 0.35, 1.0)))
+        shards = Facets()
+        for i, (sx, sy, ang, L) in enumerate(((70, 560, -0.5, 70), (650, 760, 0.4, 84), (95, 880, 0.3, 54),
+                                              (630, 420, -0.3, 46), (40, 720, 0.6, 40))):
+            bob = 10 * math.sin(t * 1.2 + i)
+            crystal(shards, sx, sy + bob, ang + 0.1 * math.sin(t + i), L, L * 0.34,
+                    [(0.4, 0.95, 1.0), (0.85, 0.5, 1.0), (1.0, 0.5, 0.8)][i % 3], alpha=0.92)
+        sa = shards.composite(img, gain=1.15)
+        add(img, (0.5, 0.7, 1.0), blur(sa, 6) * 0.6)
     oriel = Oriel(350, 1150, 580, rim=(1.0, 0.35, 0.85) if not finale else (1.0, 0.7, 0.35))
     oriel.draw(img, t, staff_ang=0.06 if not finale else -0.12)
     sparkles(img, 5 if not finale else 9, t, 60, (40, 520, 680, 1180))
@@ -292,36 +315,72 @@ def shot_serpent(t):
     x, y = coords()
     sky = (y < horizon).astype(np.float32)
     stars(img, 15, t, region=sky)
-    # aurora curtains: a sharp wavy hem, fine vertical rays, fading upward from green to violet
-    rays = fbm(64, W, 91, base=110, octaves=2)[32]
-    gaps = fbm(64, W, 93, base=4, octaves=2)[32]
+    # aurora: folded curtains whose hem snakes sideways, with soft vertical rays that fade upward
+    rays = blur(fbm(64, W, 91, base=70, octaves=2)[32][None, :].repeat(8, 0), 1.5)[4]
     xs = x[0]
-    for k, (base, amp, gain) in enumerate(((560, 70, 1.0), (380, 45, 0.6))):
-        hem = base + amp * np.sin(xs * 0.009 + t * 0.4 + k) + amp * 0.5 * np.sin(xs * 0.025 - t * 0.7 + 2 * k)
+    for k, (base, amp, gain) in enumerate(((600, 60, 1.0), (430, 40, 0.55))):
+        hem = (base + amp * np.sin(xs * 0.008 + t * 0.35 + k * 2.1)
+               + amp * 0.6 * np.sin(xs * 0.021 - t * 0.6 + k) + amp * 0.25 * np.sin(xs * 0.05 + t * 1.1))
+        # fold brightness: curtains catch more light where the hem turns
+        fold = 0.55 + 0.45 * np.abs(np.cos(xs * 0.008 + t * 0.35 + k * 2.1))
         above = hem[None, :] - y
-        prof = smoothstep(0.0, 10.0, above) * np.exp(-np.maximum(above, 0) / 170.0)
-        streak = 0.45 + 0.55 * smoothstep(0.35, 0.7, np.roll(rays, int(t * 14) + 90 * k))[None, :]
-        cover = smoothstep(0.15, 0.75, np.roll(gaps, int(t * 6) - 50 * k))[None, :]
-        aur = prof * streak * cover * sky * gain
-        green = np.exp(-np.maximum(above, 0) / 80.0)
-        add(img, (0.15, 1.0, 0.6), aur * green * 0.9)
-        add(img, (0.75, 0.2, 1.0), aur * (1 - green) * 0.7)
-    # the moon
-    mx, my, mr = 360, 400, 160
+        prof = smoothstep(-4.0, 22.0, above) * np.exp(-np.maximum(above, 0) / 140.0)
+        streak = 0.6 + 0.4 * np.roll(rays, int(t * 10) + 120 * k)[None, :]
+        aur = prof * streak * fold[None, :] * sky * gain
+        green = np.exp(-np.maximum(above, 0) / 70.0)
+        add(img, (0.15, 1.0, 0.6), aur * green * 0.85)
+        add(img, (0.75, 0.25, 1.0), aur * (1 - green) * 0.6)
+    # the serpent: rises from the sea, then coils around the moon, behind and in front
+    mx, my, mr = 380, 430, 150
+    path, front = [], []
+    n_rise, n_wrap = 34, 96
+    sway = 18 * math.sin(t * 0.9)
+    for i in range(n_rise):
+        s = i / n_rise
+        path.append((150 + 60 * math.sin(s * 3.0 + t * 0.8) + s * (mx - 245 - 150), 1010 - s * (1010 - my - 70)))
+        front.append(True)
+    for i in range(n_wrap):
+        s = i / (n_wrap - 1)
+        a = math.pi * 0.85 - s * math.pi * 1.85 + 0.12 * math.sin(t * 0.7)
+        rx, ry = 245 - 50 * s, 85 - 20 * s
+        path.append((mx + rx * math.cos(a) + sway * s, my + 60 - s * 190 - ry * math.sin(a)))
+        front.append(math.sin(a) < 0.15)
+    # the neck arches over and the head strikes down toward the Wayfarer
+    hx, hy = path[-1]
+    th = -math.pi / 2
+    for j in range(22):
+        th += 0.085 + 0.01 * math.sin(t * 1.3)
+        hx += 9.0 * math.cos(th)
+        hy += 9.0 * math.sin(th)
+        path.append((hx, hy))
+        front.append(True)
+    runs, cur = [], [0]
+    for i in range(1, len(path)):
+        if front[i] != front[cur[-1]]:
+            runs.append(cur)
+            cur = [i - 1]
+        cur.append(i)
+    runs.append(cur)
+    N = len(path)
+
+    def draw_run(r, dim):
+        serpent(img, [path[j] for j in r], t, width=40, head_scale=1.2, head=(r[-1] == N - 1),
+                span=(r[0] / N, (r[-1] + 1) / N), dim=dim)
+
+    for r in runs:
+        if not front[r[len(r) // 2]]:
+            draw_run(r, 0.55)
     d = np.hypot(x - mx, y - my)
     disk = smoothstep(mr + 1, mr - 1, d)
     crat = fbm(H, W, 92, base=10, octaves=5)
-    moon = col((0.78, 0.72, 0.95)) * (0.45 + 0.7 * smoothstep(0.3, 0.75, crat)[..., None])
-    add(img, (0.6, 0.5, 1.0), blur(disk, 40) * 0.9)
+    shade = np.clip(1.15 - ((x - mx + 60) ** 2 + (y - my + 60) ** 2) / (2.2 * mr * mr), 0.25, 1.0)
+    moon = (col((1.0, 0.86, 1.05)) * (0.55 + 0.6 * smoothstep(0.3, 0.75, crat))[..., None]
+            + col((0.2, 0.5, 0.9)) * (1 - shade)[..., None]) * (0.35 + 0.75 * shade)[..., None]
+    add(img, (0.6, 0.45, 1.0), blur(disk, 40) * 0.8)
     over(img, moon, disk)
-    # serpent rising from the sea across the moon
-    path = []
-    for i in range(70):
-        s = i / 69
-        yy = 1030 - 760 * s
-        xx = 360 + (240 * math.sin(s * 2.4 * math.pi - t * 0.9 + 0.6)) * (0.35 + 0.65 * s)
-        path.append((xx, yy))
-    serpent(img, path, t, width=44, head_scale=1.35)
+    for r in runs:
+        if front[r[len(r) // 2]]:
+            draw_run(r, 1.0)
     # sea: mirrored sky with ripples
     sea = y > horizon
     src_y = np.clip(2 * horizon - y + 6 * np.sin(y * 0.25 + t * 3.0), 0, horizon - 1).astype(int)
@@ -331,6 +390,18 @@ def shot_serpent(t):
     glitter = np.exp(-((x - mx) / 60) ** 2) * sea * (np.sin(y * 0.9 + t * 5 + np.sin(x * 0.2) * 2) > 0.7)
     add(img, (0.9, 0.9, 1.0), glitter.astype(np.float32) * 0.8)
     add(img, (0.8, 0.5, 1.0), np.exp(-np.abs(y - horizon) / 3.0) * 0.6)
+    # Oriel, small on a crystal rock in the sea, watching
+    rock = Pen()
+    rock.poly([(470, 1005), (500, 965), (545, 950), (600, 958), (640, 990), (660, 1012)])
+    rm = rock.mask()
+    over(img, (0.03, 0.01, 0.08), rm)
+    add(img, (0.6, 0.4, 1.0), np.clip(rm - np.roll(rm, 2, 0), 0, 1) * 1.2)
+    rf = Facets()
+    crystal(rf, 615, 975, 0.35, 70, 18, (0.4, 0.95, 1.0), 0.9)
+    crystal(rf, 495, 985, -0.4, 50, 14, (0.85, 0.5, 1.0), 0.9)
+    ra = rf.composite(img, gain=1.1)
+    add(img, (0.4, 0.8, 1.0), blur(ra, 6) * 0.6)
+    Oriel(560, 955, 150, facing="back", rim=(0.3, 1.0, 0.7), rim2=(0.8, 0.4, 1.0)).draw(img, t, staff_ang=0.15)
     img = camera(img, zoom=1.07 - 0.06 * ease(t / SHOT_LEN), cy=H / 2 + 30)
     captions(img, ["THE STAR SERPENT", "HUNTS THE LIGHT"], t, y0=1110, color=(0.7, 1.0, 0.85), glow=(0.2, 0.9, 0.6))
     return img
